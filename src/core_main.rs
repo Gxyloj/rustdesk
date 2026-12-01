@@ -166,6 +166,8 @@ pub fn core_main() -> Option<CoreMainAction> {
             "--portable-info" => {
                 println!("{}", serde_json::json!({
                     "id_server": config::Config::get_rendezvous_server(),
+                    "custom_id": config::Config::get_option(keys::OPTION_CUSTOM_RENDEZVOUS_SERVER),
+                    "config_file": config::Config2::file(),
                     "relay": config::Config::get_option(keys::OPTION_RELAY_SERVER),
                     "public_key": config::Config::get_option(keys::OPTION_KEY),
                     "approval": config::Config::get_option(keys::OPTION_APPROVE_MODE),

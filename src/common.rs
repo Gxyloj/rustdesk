@@ -2519,12 +2519,7 @@ pub fn rustdesk_interval(i: Interval) -> ThrottledInterval {
 pub fn load_custom_client() {
     // Keep this fork's configuration, IPC and extraction directory separate from stock RustDesk.
     *config::APP_NAME.write().unwrap() = "RustDeskBasic".into();
-    const SERVER: &str = "8.138.104.78";
-    const PUBLIC_KEY: &str = "eTIDTVQtmXpVNLherUKaK4bFNSRRx4sNUbq9GsaSD4o=";
     config::OVERWRITE_SETTINGS.write().unwrap().extend([
-        (keys::OPTION_CUSTOM_RENDEZVOUS_SERVER, SERVER),
-        (keys::OPTION_RELAY_SERVER, SERVER),
-        (keys::OPTION_KEY, PUBLIC_KEY),
         (keys::OPTION_APPROVE_MODE, "click"),
         (keys::OPTION_VERIFICATION_METHOD, "use-temporary-password"),
         (keys::OPTION_ENABLE_REMOTE_PRINTER, "N"),
@@ -2550,8 +2545,8 @@ pub fn load_custom_client() {
             .into_iter().map(|key| (key.to_owned(), "Y".into())),
     );
     config::OVERWRITE_LOCAL_SETTINGS.write().unwrap().extend([
-        (keys::OPTION_HIDE_RECORDING_BUTTON.into(), "Y".into()),
-        (keys::OPTION_ENABLE_CHECK_UPDATE.into(), "N".into()),
+        (keys::OPTION_HIDE_RECORDING_BUTTON.to_owned(), "Y".to_owned()),
+        (keys::OPTION_ENABLE_CHECK_UPDATE.to_owned(), "N".to_owned()),
     ]);
 }
 

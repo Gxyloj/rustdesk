@@ -31,10 +31,19 @@ jobs:
           vcpkgDirectory: C:\vcpkg
           vcpkgGitCommitId: 9e593bb18ea69cc5095e012465dcd675a822ed0d
           doNotCache: true
+      - uses: ./.github/actions/vcpkg-cache-restore
+        id: codecs
+        with:
+          name: windows-basic-x86
       - name: Install software codec dependencies
         shell: bash
+        env:
+          VCPKG_BINARY_SOURCES: ${{ steps.codecs.outputs.binary-sources }}
         run: |
           "$VCPKG_ROOT/vcpkg" install --classic --triplet x86-windows-static --host-triplet x86-windows-static --overlay-ports=res/vcpkg --overlay-triplets=res/vcpkg-triplets aom libjpeg-turbo libvpx libyuv opus
+      - uses: ./.github/actions/vcpkg-cache-save
+        with:
+          name: windows-basic-x86
       - name: Build the desktop client
         shell: bash
         run: |
@@ -67,9 +76,17 @@ jobs:
           $files = (Get-ChildItem $dir -File).Name | Sort-Object
           if (Compare-Object $files @('meta.toml','RustDeskBasic.exe','sciter.dll')) { throw "Unexpected runtime files: $files" }
           $profile = (& "$dir/RustDeskBasic.exe" --portable-info | Out-String) | ConvertFrom-Json
-          if ($profile.id_server -ne '8.138.104.78:21116' -or $profile.relay -ne '8.138.104.78' -or
-              $profile.public_key -cne 'eTIDTVQtmXpVNLherUKaK4bFNSRRx4sNUbq9GsaSD4o=' -or $profile.approval -ne 'click' -or
+          if ($profile.custom_id -or $profile.relay -or $profile.public_key -or $profile.approval -ne 'click' -or
               $profile.printing -ne 'N' -or !$profile.installation_disabled) { throw "Unexpected profile: $profile" }
+          # A fresh runner has no custom server. Exercise the same options saved by the settings dialog.
+          $config = $profile.config_file
+          if (Test-Path -LiteralPath $config) { throw "Expected a fresh test profile" }
+          New-Item -Force -ItemType Directory -Path (Split-Path $config) | Out-Null
+          $testKey = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+          @('[options]', 'custom-rendezvous-server = "192.0.2.10"', 'relay-server = "192.0.2.11"', "key = `"$testKey`"") | Set-Content -LiteralPath $config -Encoding utf8NoBOM
+          $configured = (& "$dir/RustDeskBasic.exe" --portable-info | Out-String) | ConvertFrom-Json
+          if ($configured.id_server -ne '192.0.2.10:21116' -or $configured.relay -ne '192.0.2.11' -or $configured.public_key -cne $testKey) { throw 'Server options did not take effect' }
+          Remove-Item -LiteralPath $config
           $wrapper = Start-Process $exe -PassThru
           if (!$wrapper.WaitForExit(60000) -or $wrapper.ExitCode -ne 0) { throw 'Portable launcher failed' }
           $deadline = (Get-Date).AddSeconds(40)
