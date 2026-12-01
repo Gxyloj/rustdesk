@@ -160,6 +160,26 @@ pub fn core_main() -> Option<CoreMainAction> {
         args.retain(|arg| arg != "--install");
         flutter_args.retain(|arg| arg != "--install");
     }
+    #[cfg(all(windows, feature = "basic-portable"))]
+    if let Some(arg) = args.first() {
+        match arg.as_str() {
+            "--portable-info" => {
+                println!("{}", serde_json::json!({
+                    "id_server": config::Config::get_rendezvous_server(),
+                    "relay": config::Config::get_option(keys::OPTION_RELAY_SERVER),
+                    "public_key": config::Config::get_option(keys::OPTION_KEY),
+                    "approval": config::Config::get_option(keys::OPTION_APPROVE_MODE),
+                    "printing": config::Config::get_option(keys::OPTION_ENABLE_REMOTE_PRINTER),
+                    "installation_disabled": config::is_disable_installation(),
+                }));
+                return None;
+            }
+            "--file-transfer" | "--port-forward" | "--rdp" | "--view-camera"
+            | "--terminal" | "--terminal-admin" | "--install-remote-printer"
+            | "--uninstall-remote-printer" => return None,
+            _ => {}
+        }
+    }
     if args.len() > 0 {
         if args[0] == "--version" {
             println!("{}", crate::VERSION);

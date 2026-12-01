@@ -2515,6 +2515,47 @@ pub fn rustdesk_interval(i: Interval) -> ThrottledInterval {
     ThrottledInterval::new(i)
 }
 
+#[cfg(all(windows, feature = "basic-portable"))]
+pub fn load_custom_client() {
+    // Keep this fork's configuration, IPC and extraction directory separate from stock RustDesk.
+    *config::APP_NAME.write().unwrap() = "RustDeskBasic".into();
+    const SERVER: &str = "8.138.104.78";
+    const PUBLIC_KEY: &str = "eTIDTVQtmXpVNLherUKaK4bFNSRRx4sNUbq9GsaSD4o=";
+    config::OVERWRITE_SETTINGS.write().unwrap().extend([
+        (keys::OPTION_CUSTOM_RENDEZVOUS_SERVER, SERVER),
+        (keys::OPTION_RELAY_SERVER, SERVER),
+        (keys::OPTION_KEY, PUBLIC_KEY),
+        (keys::OPTION_APPROVE_MODE, "click"),
+        (keys::OPTION_VERIFICATION_METHOD, "use-temporary-password"),
+        (keys::OPTION_ENABLE_REMOTE_PRINTER, "N"),
+        (keys::OPTION_ENABLE_FILE_TRANSFER, "N"),
+        (keys::OPTION_ENABLE_CAMERA, "N"),
+        (keys::OPTION_ENABLE_TERMINAL, "N"),
+        (keys::OPTION_ENABLE_TUNNEL, "N"),
+        (keys::OPTION_ENABLE_AUDIO, "N"),
+        (keys::OPTION_ENABLE_RECORD_SESSION, "N"),
+        (keys::OPTION_ENABLE_REMOTE_RESTART, "N"),
+        (keys::OPTION_ENABLE_BLOCK_INPUT, "N"),
+        (keys::OPTION_ENABLE_PRIVACY_MODE, "N"),
+        (keys::OPTION_ENABLE_TRUSTED_DEVICES, "N"),
+        (keys::OPTION_ENABLE_PERM_CHANGE_IN_ACCEPT_WINDOW, "N"),
+    ].into_iter().map(|(key, value)| (key.to_owned(), value.to_owned())));
+    config::HARD_SETTINGS.write().unwrap().extend(
+        ["disable-installation", "disable-settings", "disable-account", "disable-ab"]
+            .into_iter().map(|key| (key.to_owned(), "Y".into())),
+    );
+    config::BUILTIN_SETTINGS.write().unwrap().extend(
+        ["basic-portable", "hide-toolbar-tcp-tunneling", "hide-toolbar-os-password",
+         "disable-change-permanent-password"]
+            .into_iter().map(|key| (key.to_owned(), "Y".into())),
+    );
+    config::OVERWRITE_LOCAL_SETTINGS.write().unwrap().extend([
+        (keys::OPTION_HIDE_RECORDING_BUTTON.into(), "Y".into()),
+        (keys::OPTION_ENABLE_CHECK_UPDATE.into(), "N".into()),
+    ]);
+}
+
+#[cfg(not(all(windows, feature = "basic-portable")))]
 pub fn load_custom_client() {
     #[cfg(debug_assertions)]
     if let Ok(data) = std::fs::read_to_string("./custom.txt") {

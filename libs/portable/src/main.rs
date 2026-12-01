@@ -188,7 +188,7 @@ fn setup(
         file.write_to_file(&dir);
     }
     write_meta(&dir, ts, &metadata_paths);
-    #[cfg(windows)]
+    #[cfg(all(windows, not(feature = "basic-portable")))]
     win::copy_runtime_broker(&dir);
     #[cfg(linux)]
     reader.configure_permission(&dir);

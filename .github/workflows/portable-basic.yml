@@ -1,0 +1,88 @@
+name: Windows basic portable
+on:
+  push:
+    branches: [portable-basic]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    env:
+      PYTHONUTF8: "1"
+      VCPKG_DEFAULT_HOST_TRIPLET: x86-windows-static
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: rustdesk-org/install-llvm-action-32bit@6aa7d9ad3df84dff01cd4596dd0fc880a7f47fce
+        with:
+          version: "15.0.6"
+      - name: Select the upstream Windows Sciter toolchain
+        shell: bash
+        run: |
+          rustup toolchain install nightly-2023-10-13-i686-pc-windows-msvc --profile minimal --no-self-update --force-non-host
+          rustup default nightly-2023-10-13-i686-pc-windows-msvc --force-non-host
+      - uses: lukka/run-vcpkg@b1a0dd252f06b9e25b3c022a9a03bd7a427fb6a2
+        with:
+          vcpkgDirectory: C:\vcpkg
+          vcpkgGitCommitId: 9e593bb18ea69cc5095e012465dcd675a822ed0d
+          doNotCache: true
+      - name: Install software codec dependencies
+        shell: bash
+        run: |
+          "$VCPKG_ROOT/vcpkg" install --classic --triplet x86-windows-static --host-triplet x86-windows-static --overlay-ports=res/vcpkg --overlay-triplets=res/vcpkg-triplets aom libjpeg-turbo libvpx libyuv opus
+      - name: Build the desktop client
+        shell: bash
+        run: |
+          python res/inline-sciter.py
+          sed -i 's/branch = "dyn"/branch = "dyn_x86"/g' Cargo.toml
+          cargo update -p sciter-rs --precise 674e07d3066ca9a92ced3816203ab6b652629d1e
+          cargo build --locked --release --bin rustdesk --features inline,basic-portable
+          mkdir payload
+          cp target/release/rustdesk.exe payload/RustDeskBasic.exe
+          curl --fail --location --retry 3 -o payload/sciter.dll https://raw.githubusercontent.com/c-smile/sciter-sdk/f33df075d9eb2f8d252cb88f1b2c8096e56197ed/bin.win/x32/sciter.dll
+          echo "285f3e6a051a7c61845cd7e4d2120781b6bdf411239f70a85c65b38a52d38f28  payload/sciter.dll" | sha256sum -c -
+      - name: Pack the two runtime files
+        working-directory: libs/portable
+        shell: bash
+        run: |
+          python -m pip install -r requirements.txt
+          python generate.py -f ../../payload -e RustDeskBasic.exe --package data.bin
+          python -c "from generate import write_app_metadata; write_app_metadata('.')"
+          cargo build --locked --release -p rustdesk-portable-packer --features basic-portable
+          cp ../../target/release/rustdesk-portable-packer.exe ../../RustDesk-Basic-Windows.exe
+      - name: Verify the packaged application
+        shell: pwsh
+        run: |
+          $exe = Join-Path $PWD 'RustDesk-Basic-Windows.exe'
+          $dir = Join-Path $env:LOCALAPPDATA 'rustdeskbasic'
+          Start-Process $exe -ArgumentList '--version' -Wait
+          foreach ($file in 'RustDeskBasic.exe','sciter.dll') {
+            if ((Get-FileHash "payload/$file").Hash -ne (Get-FileHash (Join-Path $dir $file)).Hash) { throw "Extracted file differs: $file" }
+          }
+          $files = (Get-ChildItem $dir -File).Name | Sort-Object
+          if (Compare-Object $files @('meta.toml','RustDeskBasic.exe','sciter.dll')) { throw "Unexpected runtime files: $files" }
+          $profile = (& "$dir/RustDeskBasic.exe" --portable-info | Out-String) | ConvertFrom-Json
+          if ($profile.id_server -ne '8.138.104.78:21116' -or $profile.relay -ne '8.138.104.78' -or
+              $profile.public_key -cne 'eTIDTVQtmXpVNLherUKaK4bFNSRRx4sNUbq9GsaSD4o=' -or $profile.approval -ne 'click' -or
+              $profile.printing -ne 'N' -or !$profile.installation_disabled) { throw "Unexpected profile: $profile" }
+          $wrapper = Start-Process $exe -PassThru
+          if (!$wrapper.WaitForExit(60000) -or $wrapper.ExitCode -ne 0) { throw 'Portable launcher failed' }
+          $deadline = (Get-Date).AddSeconds(40)
+          do {
+            $window = Get-Process RustDeskBasic -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 -and $_.Responding }
+            if ($window) { break }
+            Start-Sleep 1
+          } while ((Get-Date) -lt $deadline)
+          if (!$window) { throw 'Portable launch did not open a responsive desktop window' }
+          Write-Host "Desktop window: $($window.MainWindowTitle)"
+          Get-FileHash $exe
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: windows-basic
+          path: RustDesk-Basic-Windows.exe
+          if-no-files-found: error
